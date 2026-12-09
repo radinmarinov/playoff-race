@@ -64,7 +64,7 @@ h2{font-size:26px;margin-bottom:12px}
 </div>
 
 <div class="band" style="padding-top:0">
-  <p class="note">How it works: every minute the page reads live scores and lineups from Sleeper, Sleeper's player projections and the NFL game clocks. Each starter's final score is his live points plus his projection times the share of his game still to play. Win chances come from those projected finals and their uncertainty. Playoff chances come from 40,000 simulated finishes: top 8 by record make it, ties broken by points for. The chart's history is recorded once a minute while games are on; times are Eastern.</p>
+  <p class="note">How it works: every minute the page reads live scores and lineups from Sleeper, Sleeper's player projections and the NFL game clocks. Each starter's final score is his live points plus his projection times the share of his game still to play. Win chances use Sleeper's own formula: each team's spread is (projected final − points so far) ÷ √(1 + 10 × (1 − points so far ÷ projected final)), about 30% of its projection before kickoff. Playoff chances come from 40,000 simulated finishes: top 8 by record make it, ties broken by points for. The chart's history is recorded once a minute while games are on; times are Eastern.</p>
 </div>
 
 <script src="model.js"></script>

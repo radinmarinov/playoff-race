@@ -2,7 +2,7 @@
  * Runs in the browser (index.html) and in Node 18+ (record.js) unchanged.
  *
  * Per starter: final = live points + Sleeper projection x share of that player's NFL game left.
- * Team uncertainty: each unfinished starter adds sd = 0.7 x projection x sqrt(share left).
+ * Team uncertainty uses Sleeper's formula: sd = (M - X) / sqrt(1 + 10 (1 - X/M)).
  * Matchup win chance = normal approximation; playoff odds = Monte Carlo over all 12 teams,
  * seeded by wins then points for, top 8 make it. */
 (function (root) {
@@ -11,7 +11,6 @@
     season: 2026,
     week: 14,
     playoffTeams: 8,
-    sdFactor: 0.7,
     sims: 40000,
   };
   const SLEEPER = "https://api.sleeper.app/v1";
@@ -95,18 +94,20 @@
     const games14 = {};
     for (const m of matchups) {
       const t = teams[m.roster_id];
-      let cur = 0, mu = 0, varr = 0;
+      let cur = 0, mu = 0;
       (m.starters || []).forEach((pid, i) => {
         if (!pid || pid === "0") return;
         const live = (m.starters_points || [])[i] || 0;
         const p = P[pid], share = p ? (left[p.team] != null ? left[p.team] : (p.team ? 1 : 0)) : 0;
         const rem = p ? p.pts * share : 0;
         cur += live; mu += live + rem;
-        if (p) varr += Math.pow(CFG.sdFactor * p.pts, 2) * share;
       });
       t.cur = m.points != null ? m.points : cur;
       t.mu = mu + (t.cur - cur);
-      t.sd = Math.sqrt(varr);
+      // Sleeper's team standard deviation: (M - X) / sqrt(1 + 10 (1 - X/M)),
+      // M = projected final, X = points so far (about 0.30 M before kickoff)
+      const M = t.mu, X = t.cur;
+      t.sd = M > X && M > 0 ? (M - X) / Math.sqrt(1 + 10 * (1 - X / M)) : 0;
       (games14[m.matchup_id] = games14[m.matchup_id] || []).push(m.roster_id);
     }
     const pairs = Object.values(games14).filter(g => g.length === 2);
