@@ -12,7 +12,7 @@
     week: 14,
     playoffTeams: 8,
     sdFactor: 0.7,
-    sims: 20000,
+    sims: 40000,
   };
   const SLEEPER = "https://api.sleeper.app/v1";
   const POS = ["QB", "RB", "WR", "TE", "K", "DEF"];
@@ -119,7 +119,9 @@
 
     // Monte Carlo playoff odds
     const ids = Object.keys(teams).map(Number);
-    const rand = mulberry(CFG.week * 7919 + Math.floor(Date.now() / 60000));
+    // fixed seed: same inputs always give the same odds, so the line only moves when scores,
+    // lineups or projections move (not from simulation noise)
+    const rand = mulberry(CFG.week * 7919);
     const gauss = () => { let u = 0, v = 0; while (!u) u = rand(); v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
     const made = {}; ids.forEach(i => made[i] = 0);
     const sc = {};
