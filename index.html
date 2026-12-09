@@ -41,7 +41,10 @@ h2{font-size:26px;margin-bottom:12px}
 .g.key{outline:2px solid var(--rule)}
 .g .tag{font-size:12px;font-weight:600;color:var(--ink2);margin-bottom:6px}
 .row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline}
-.row .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .n{font-weight:600;display:flex;align-items:center;gap:8px;overflow:hidden}
+.row .n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.av{width:24px;height:24px;border-radius:50%;object-fit:cover;flex:none;background:var(--grid)}
+.chip .av{width:22px;height:22px;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ring)}
 .row .s{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
 .row .p{grid-column:1/-1;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .wp{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:8px 0;background:var(--grid)}
@@ -112,6 +115,11 @@ function names() {
   else if (hist.meta) for (const k in hist.meta.teams) m[k] = hist.meta.teams[k].name;
   return m;
 }
+function logo(k) {
+  const t = (lastSnap && lastSnap.teams[k]) || (hist.meta && hist.meta.teams[k]) || {};
+  return t.logo && /^https:\/\/sleepercdn\.com\//.test(t.logo) ? t.logo : null;
+}
+const avatar = k => logo(k) ? `<img class="av" src="${esc(logo(k))}" alt="" loading="lazy">` : "";
 
 // collapse the long gaps between game windows
 function segments(pts) {
@@ -130,7 +138,7 @@ function draw() {
   const narrow = W < 520;
   ids.forEach((k, i) => col[k] = css.getPropertyValue(COLORS[i % COLORS.length]).trim());
   const last = pts[pts.length - 1];
-  $("chips").innerHTML = ids.map(k => `<span class="chip"><i style="background:${col[k]}"></i>${esc(N[k] || k)} <b>${last ? pct(last.x[k][0]) : ""}</b></span>`).join("");
+  $("chips").innerHTML = ids.map(k => `<span class="chip" style="--ring:${col[k]}">${logo(k) ? avatar(k) : `<i style="background:${col[k]}"></i>`}${esc(N[k] || k)} <b>${last ? pct(last.x[k][0]) : ""}</b></span>`).join("");
   if (!pts.length) { svg.innerHTML = ""; return; }
 
   const m = {l: 40, r: narrow ? 12 : 150, t: 12, b: 34};
@@ -160,13 +168,16 @@ function draw() {
     });
     const ls = segs[segs.length - 1], lp = ls.pts[ls.pts.length - 1];
     const ex = X(ls, lp.t), ey = Y(lp.x[k][0]);
-    g += `<circle cx="${ex}" cy="${ey}" r="4" fill="${col[k]}" stroke="var(--bg)" stroke-width="2"/>`;
+    if (logo(k) && !narrow) {
+      g += `<clipPath id="cp${k}"><circle cx="${ex}" cy="${ey}" r="11"/></clipPath><circle cx="${ex}" cy="${ey}" r="13.5" fill="${col[k]}"/>` +
+        `<image href="${esc(logo(k))}" x="${ex - 11}" y="${ey - 11}" width="22" height="22" preserveAspectRatio="xMidYMid slice" clip-path="url(#cp${k})"/>`;
+    } else g += `<circle cx="${ex}" cy="${ey}" r="4" fill="${col[k]}" stroke="var(--bg)" stroke-width="2"/>`;
     ends.push({k, y: ey, x: ex});
   });
   if (!narrow) {
     ends.sort((a, b) => a.y - b.y);
     for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
-    ends.forEach(e => g += `<text x="${W - m.r + 10}" y="${e.y + 4}" font-size="13" fill="${css.getPropertyValue("--ink").trim()}">${esc((N[e.k] || e.k).slice(0, 16))} ${pct(last.x[e.k][0])}</text>`);
+    ends.forEach(e => g += `<text x="${W - m.r + 20}" y="${e.y + 4}" font-size="13" fill="${css.getPropertyValue("--ink").trim()}">${esc((N[e.k] || e.k).slice(0, 16))} ${pct(last.x[e.k][0])}</text>`);
   }
   g += `<line id="hair" y1="${m.t}" y2="${H - m.b}" stroke="${ink2}" stroke-width="1" visibility="hidden"/>`;
   g += `<rect id="hit" x="${m.l}" y="0" width="${Math.max(0, W - m.l - m.r)}" height="${H}" fill="transparent"/>`;
@@ -197,7 +208,7 @@ function renderGames() {
   const css = getComputedStyle(document.documentElement);
   $("games").innerHTML = pairs.map(([a, b]) => {
     const A = T[a], B = T[b], key = bubble.has(String(a)) || bubble.has(String(b));
-    const side = t => `<div class="row"><span class="n">${esc(t.name)}</span><span class="s">${t.cur.toFixed(2)}</span><span class="p">${t.wins}-${t.losses} · projected ${t.mu.toFixed(1)} · win ${pct(t.wp)} · playoffs ${pct(t.po)}</span></div>`;
+    const side = t => `<div class="row"><span class="n">${avatar(t.rid)}<span>${esc(t.name)}</span></span><span class="s">${t.cur.toFixed(2)}</span><span class="p">${t.wins}-${t.losses} · projected ${t.mu.toFixed(1)} · win ${pct(t.wp)} · playoffs ${pct(t.po)}</span></div>`;
     return `<div class="g${key ? " key" : ""}">${key ? '<div class="tag">Decides a playoff spot</div>' : ""}${side(A)}<div class="wp"><span style="width:${(A.wp * 100).toFixed(1)}%;background:${css.getPropertyValue("--c1")}"></span><span style="flex:1;background:${css.getPropertyValue("--c2")}"></span></div>${side(B)}</div>`;
   }).join("");
 }

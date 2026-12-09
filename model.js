@@ -81,13 +81,17 @@
     for (const x of proj) P[x.player_id] = { pts: projectedPoints(x.stats, scoring), team: x.team, name: x.player ? (x.player.first_name + " " + x.player.last_name) : x.player_id };
     const { left, games } = gameShares(espn);
 
-    const uname = {};
-    for (const u of users) uname[u.user_id] = ((u.metadata && u.metadata.team_name) || u.display_name || "").trim();
+    const uname = {}, ulogo = {};
+    for (const u of users) {
+      uname[u.user_id] = ((u.metadata && u.metadata.team_name) || u.display_name || "").trim();
+      // team logo if the owner uploaded one, otherwise their Sleeper avatar
+      ulogo[u.user_id] = (u.metadata && u.metadata.avatar) || (u.avatar ? "https://sleepercdn.com/avatars/thumbs/" + u.avatar : null);
+    }
     const teams = {};
     for (const r of rosters) {
       const s = r.settings;
       teams[r.roster_id] = {
-        rid: r.roster_id, name: uname[r.owner_id] || ("Team " + r.roster_id),
+        rid: r.roster_id, name: uname[r.owner_id] || ("Team " + r.roster_id), logo: ulogo[r.owner_id] || null,
         wins: s.wins, losses: s.losses, pf: s.fpts + (s.fpts_decimal || 0) / 100,
       };
     }

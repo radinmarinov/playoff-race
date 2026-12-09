@@ -21,7 +21,7 @@ const FILE = path.join(__dirname, "data", "history.json");
   const s = await M.snapshot();
   h.meta = {
     week: M.CFG.week, updated: s.t,
-    teams: Object.fromEntries(Object.values(s.teams).map(t => [t.rid, { name: t.name, wins: t.wins, losses: t.losses, pf: Math.round(t.pf * 100) / 100 }])),
+    teams: Object.fromEntries(Object.values(s.teams).map(t => [t.rid, { name: t.name, logo: t.logo, wins: t.wins, losses: t.losses, pf: Math.round(t.pf * 100) / 100 }])),
     pairs: s.pairs,
     games: s.games.map(g => ({ teams: g.teams, state: g.state, start: g.start })),
   };
