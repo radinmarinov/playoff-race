@@ -1,0 +1,54 @@
+name: Record live odds
+
+# Runs during the week 14 NFL windows (times are UTC) and records a snapshot every minute.
+# Each run stops itself when no game is live and none starts within 45 minutes.
+on:
+  schedule:
+    - cron: "*/20 0-4 11 12 *"    # Thursday night game (Thu evening ET)
+    - cron: "*/20 17-23 13 12 *"  # Sunday afternoon
+    - cron: "*/20 0-4 14 12 *"    # Sunday night game
+    - cron: "*/20 0-4 15 12 *"    # Monday night game
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: recorder
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Record every minute
+        shell: bash
+        run: |
+          set +e
+          git config user.name "odds-recorder"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          end=$(( $(date +%s) + 340 * 60 ))
+          i=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            start=$(date +%s)
+            node record.js
+            code=$?
+            i=$((i + 1))
+            if [ "$code" -eq 3 ] || [ $((i % 3)) -eq 0 ]; then
+              git add data/history.json
+              if git commit -q -m "odds $(date -u +%H:%M)"; then
+                git pull -q --rebase && git push -q
+              fi
+            fi
+            [ "$code" -eq 3 ] && break
+            took=$(( $(date +%s) - start ))
+            [ "$took" -lt 60 ] && sleep $(( 60 - took ))
+          done
+          git add data/history.json
+          git commit -q -m "odds final $(date -u +%H:%M)" && git pull -q --rebase && git push -q
+          exit 0

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playoff Race Live</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE: live sports desk, quick to scan
+   IDEA: the win-probability chart a broadcast shows during the final week
+   PICTURE: one large time-series of playoff chances for the bubble teams, labels at the line ends
+   COLOUR and TYPE: white or night ground, five fixed team hues; Barlow Condensed heads, Inter body
+   LAYOUT: headline + status, chart, then the six live matchups */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#121417);--panel:light-dark(#f3f5f7,#1b1e22);--ink:light-dark(#11161c,#eef1f4);
+  --ink2:light-dark(#4b5560,#aab3bd);--grid:light-dark(#e6e9ed,#2a2f35);--rule:light-dark(#dde2e7,#2c3238);
+  --live:light-dark(#d03b3b,#e05555);
+  --c1:light-dark(#2a78d6,#3987e5);--c2:light-dark(#eb6834,#d95926);--c3:light-dark(#1baf7a,#199e70);
+  --c4:light-dark(#eda100,#c98500);--c5:light-dark(#8f5bd6,#9d6fe0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}
+h2{font-size:26px;margin-bottom:12px}
+.status{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--ink2);font-size:14px;margin-top:10px;align-items:center}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ink2);margin-right:6px}
+.dot.on{background:var(--live);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
+.chips{display:flex;flex-wrap:wrap;gap:8px 18px;margin:16px 0 6px;font-size:15px}
+.chip{display:flex;align-items:center;gap:7px}
+.chip i{width:14px;height:4px;border-radius:2px}
+.chip b{font-variant-numeric:tabular-nums}
+.fig{position:relative;height:clamp(300px,48vw,460px)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:7px 10px;border-radius:6px;line-height:1.5;white-space:nowrap;z-index:2}
+.note{font-size:14px;color:var(--ink2);max-width:80ch}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.g{background:var(--panel);border-radius:10px;padding:14px 16px}
+.g.key{outline:2px solid var(--rule)}
+.g .tag{font-size:12px;font-weight:600;color:var(--ink2);margin-bottom:6px}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline}
+.row .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .s{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+.row .p{grid-column:1/-1;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.wp{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:8px 0;background:var(--grid)}
+.wp span{display:block;height:100%}
+.err{color:var(--live);font-size:14px}
+</style></head><body>
+
+<div class="band">
+  <h1>Week 14 playoff race, live</h1>
+  <div class="status"><span id="live"><span class="dot"></span>Loading…</span><span id="upd"></span></div>
+  <div class="chips" id="chips"></div>
+  <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Playoff chances over time for the bubble teams"></svg><div class="tip" id="tip" hidden></div></div>
+  <p class="note" id="clinched"></p>
+  <p class="err" id="err" hidden></p>
+</div>
+
+<div class="band" style="padding-top:0">
+  <h2>Matchups</h2>
+  <div class="games" id="games"></div>
+</div>
+
+<div class="band" style="padding-top:0">
+  <p class="note">How it works: every minute the page reads live scores and lineups from Sleeper, Sleeper's player projections and the NFL game clocks. Each starter's final score is his live points plus his projection times the share of his game still to play. Win chances come from those projected finals and their uncertainty. Playoff chances come from 20,000 simulated finishes: top 8 by record make it, ties broken by points for. The chart's history is recorded once a minute while games are on; times are Eastern.</p>
+</div>
+
+<script src="model.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ET = {timeZone: "America/New_York"};
+const fmtT = t => new Date(t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
+const fmtD = t => new Date(t).toLocaleDateString("en-US", {...ET, weekday: "short"});
+const pct = p => p >= 0.9995 ? "100%" : p <= 0.0005 ? "0%" : (p * 100).toFixed(p > 0.995 || p < 0.005 ? 1 : 0) + "%";
+const COLORS = ["--c1", "--c2", "--c3", "--c4", "--c5"];
+
+let hist = {points: [], meta: null};
+let localPts = [];
+let lastSnap = null;
+
+async function loadHistory() {
+  const host = location.hostname, seg = location.pathname.split("/").filter(Boolean);
+  const urls = [];
+  if (host.endsWith(".github.io")) {
+    const owner = host.split(".")[0], repo = seg[0] || host;
+    urls.push(`https://raw.githubusercontent.com/${owner}/${repo}/main/data/history.json?t=${Date.now()}`);
+  }
+  urls.push("data/history.json?t=" + Date.now());
+  for (const u of urls) {
+    try { const r = await fetch(u, {cache: "no-store"}); if (r.ok) { hist = await r.json(); return; } } catch (e) {}
+  }
+}
+
+function series() {
+  const lastT = hist.points.length ? hist.points[hist.points.length - 1].t : 0;
+  return hist.points.concat(localPts.filter(p => p.t > lastT + 30000));
+}
+
+function bubbleIds(pts) {
+  const ids = new Set();
+  for (const p of pts) for (const k in p.x) { const v = p.x[k][0]; if (v > 0.0005 && v < 0.9995) ids.add(k); }
+  return [...ids].sort((a, b) => a - b);
+}
+
+function names() {
+  const m = {};
+  if (lastSnap) for (const k in lastSnap.teams) m[k] = lastSnap.teams[k].name;
+  else if (hist.meta) for (const k in hist.meta.teams) m[k] = hist.meta.teams[k].name;
+  return m;
+}
+
+// collapse the long gaps between game windows
+function segments(pts) {
+  const segs = [];
+  for (const p of pts) {
+    const s = segs[segs.length - 1];
+    if (s && p.t - s.end < 40 * 60000) { s.end = p.t; s.pts.push(p); } else segs.push({start: p.t, end: p.t, pts: [p]});
+  }
+  return segs;
+}
+
+function draw() {
+  const svg = $("chart"), W = svg.clientWidth, H = svg.clientHeight;
+  const pts = series(), N = names(), css = getComputedStyle(document.documentElement);
+  const ids = bubbleIds(pts), col = {};
+  const narrow = W < 520;
+  ids.forEach((k, i) => col[k] = css.getPropertyValue(COLORS[i % COLORS.length]).trim());
+  const last = pts[pts.length - 1];
+  $("chips").innerHTML = ids.map(k => `<span class="chip"><i style="background:${col[k]}"></i>${esc(N[k] || k)} <b>${last ? pct(last.x[k][0]) : ""}</b></span>`).join("");
+  if (!pts.length) { svg.innerHTML = ""; return; }
+
+  const m = {l: 40, r: narrow ? 12 : 150, t: 12, b: 34};
+  const segs = segments(pts), gap = 26;
+  const dur = segs.map(s => Math.max(s.end - s.start, 20 * 60000));
+  const total = dur.reduce((a, b) => a + b, 0);
+  const plotW = W - m.l - m.r - gap * (segs.length - 1);
+  let x0 = m.l; segs.forEach((s, i) => { s.x0 = x0; s.w = plotW * dur[i] / total; x0 += s.w + gap; });
+  const X = (s, t) => s.x0 + (s.end > s.start ? (t - s.start) / Math.max(s.end - s.start, 20 * 60000) * s.w : 0);
+  const Y = v => m.t + (1 - v) * (H - m.t - m.b);
+  const ink2 = css.getPropertyValue("--ink2").trim(), grid = css.getPropertyValue("--grid").trim();
+  let g = "";
+  [0, .25, .5, .75, 1].forEach(v => {
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${grid}" stroke-width="1"/>`;
+    g += `<text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="${ink2}">${v * 100}%</text>`;
+  });
+  segs.forEach((s, i) => {
+    g += `<text x="${s.x0}" y="${H - 8}" font-size="12" fill="${ink2}">${fmtD(s.start)} ${fmtT(s.start)}</text>`;
+    if (!narrow && s.w > 160) g += `<text x="${s.x0 + s.w}" y="${H - 8}" text-anchor="end" font-size="12" fill="${ink2}">${fmtT(s.end)}</text>`;
+    if (i > 0) g += `<line x1="${s.x0 - gap / 2}" x2="${s.x0 - gap / 2}" y1="${m.t}" y2="${H - m.b}" stroke="${ink2}" stroke-dasharray="2 4" stroke-width="1"/>`;
+  });
+  const ends = [];
+  ids.forEach(k => {
+    segs.forEach(s => {
+      const d = s.pts.map((p, j) => `${j ? "L" : "M"}${X(s, p.t).toFixed(1)},${Y(p.x[k][0]).toFixed(1)}`).join("");
+      g += s.pts.length > 1 ? `<path d="${d}" fill="none" stroke="${col[k]}" stroke-width="2" stroke-linejoin="round"/>` : "";
+    });
+    const ls = segs[segs.length - 1], lp = ls.pts[ls.pts.length - 1];
+    const ex = X(ls, lp.t), ey = Y(lp.x[k][0]);
+    g += `<circle cx="${ex}" cy="${ey}" r="4" fill="${col[k]}" stroke="var(--bg)" stroke-width="2"/>`;
+    ends.push({k, y: ey, x: ex});
+  });
+  if (!narrow) {
+    ends.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
+    ends.forEach(e => g += `<text x="${W - m.r + 10}" y="${e.y + 4}" font-size="13" fill="${css.getPropertyValue("--ink").trim()}">${esc((N[e.k] || e.k).slice(0, 16))} ${pct(last.x[e.k][0])}</text>`);
+  }
+  g += `<line id="hair" y1="${m.t}" y2="${H - m.b}" stroke="${ink2}" stroke-width="1" visibility="hidden"/>`;
+  g += `<rect id="hit" x="${m.l}" y="0" width="${Math.max(0, W - m.l - m.r)}" height="${H}" fill="transparent"/>`;
+  svg.innerHTML = g;
+
+  const hit = svg.querySelector("#hit"), hair = svg.querySelector("#hair"), tip = $("tip");
+  const flat = []; segs.forEach(s => s.pts.forEach(p => flat.push([X(s, p.t), p])));
+  hit.addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect(), mx = e.clientX - r.left;
+    let best = flat[0]; for (const f of flat) if (Math.abs(f[0] - mx) < Math.abs(best[0] - mx)) best = f;
+    hair.setAttribute("x1", best[0]); hair.setAttribute("x2", best[0]); hair.setAttribute("visibility", "visible");
+    const p = best[1];
+    tip.innerHTML = `<b>${fmtD(p.t)} ${fmtT(p.t)}</b><br>` + ids.slice().sort((a, b) => p.x[b][0] - p.x[a][0]).map(k => `${esc(N[k] || k)}: ${pct(p.x[k][0])}`).join("<br>");
+    tip.hidden = false;
+    tip.style.left = Math.min(best[0] + 12, W - tip.offsetWidth) + "px"; tip.style.top = "10px";
+  });
+  hit.addEventListener("mouseleave", () => { tip.hidden = true; hair.setAttribute("visibility", "hidden"); });
+
+  const clinched = Object.keys(last.x).filter(k => last.x[k][0] >= 0.9995).map(k => N[k]);
+  const out = Object.keys(last.x).filter(k => last.x[k][0] <= 0.0005).map(k => N[k]);
+  $("clinched").textContent = (clinched.length ? "In: " + clinched.join(", ") + ". " : "") + (out.length ? "Out: " + out.join(", ") + "." : "");
+}
+
+function renderGames() {
+  if (!lastSnap) return;
+  const T = lastSnap.teams, last = series().slice(-1)[0], bubble = new Set(bubbleIds(series()));
+  const pairs = lastSnap.pairs.slice().sort((a, b) => (bubble.has(String(b[0])) || bubble.has(String(b[1]))) - (bubble.has(String(a[0])) || bubble.has(String(a[1]))));
+  const css = getComputedStyle(document.documentElement);
+  $("games").innerHTML = pairs.map(([a, b]) => {
+    const A = T[a], B = T[b], key = bubble.has(String(a)) || bubble.has(String(b));
+    const side = t => `<div class="row"><span class="n">${esc(t.name)}</span><span class="s">${t.cur.toFixed(2)}</span><span class="p">${t.wins}-${t.losses} · projected ${t.mu.toFixed(1)} · win ${pct(t.wp)} · playoffs ${pct(t.po)}</span></div>`;
+    return `<div class="g${key ? " key" : ""}">${key ? '<div class="tag">Decides a playoff spot</div>' : ""}${side(A)}<div class="wp"><span style="width:${(A.wp * 100).toFixed(1)}%;background:${css.getPropertyValue("--c1")}"></span><span style="flex:1;background:${css.getPropertyValue("--c2")}"></span></div>${side(B)}</div>`;
+  }).join("");
+}
+
+async function tick() {
+  try {
+    lastSnap = await LiveOdds.snapshot();
+    localPts.push(LiveOdds.compact(lastSnap));
+    $("err").hidden = true;
+    const s = lastSnap, next = s.games.filter(g => g.state === "pre").sort((a, b) => new Date(a.start) - new Date(b.start))[0];
+    $("live").innerHTML = s.live ? `<span class="dot on"></span>${s.live} NFL game${s.live > 1 ? "s" : ""} live` :
+      `<span class="dot"></span>${s.done === s.total ? "All games final" : "No games live" + (next ? " · next kickoff " + fmtD(next.start) + " " + fmtT(next.start) + " ET" : "")}`;
+    $("upd").textContent = `${s.done} of ${s.total} games final · updated ${fmtT(s.t)} ET`;
+  } catch (e) {
+    $("err").textContent = "Couldn't reach Sleeper just now. Retrying in a minute.";
+    $("err").hidden = false;
+  }
+  draw(); renderGames();
+}
+
+(async () => {
+  await loadHistory();
+  draw();
+  await tick();
+  setInterval(tick, 60000);
+  setInterval(async () => { await loadHistory(); draw(); }, 5 * 60000);
+  const ro = new ResizeObserver(() => draw()); ro.observe($("fig"));
+})();
+}
+</script>
+</body></html>
