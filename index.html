@@ -67,7 +67,7 @@ h2{font-size:26px;margin-bottom:12px}
 </div>
 
 <div class="band" style="padding-top:0">
-  <p class="note">How it works: every minute the page reads live scores and lineups from Sleeper, Sleeper's player projections and the NFL game clocks. Each starter's final score is his live points plus his projection times the share of his game still to play. Win chances use Sleeper's own formula: each team's spread is (projected final − points so far) ÷ √(1 + 10 × (1 − points so far ÷ projected final)), about 30% of its projection before kickoff. Playoff chances come from 40,000 simulated finishes: top 8 by record make it, ties broken by points for. The chart's history is recorded once a minute while games are on; times are Eastern.</p>
+  <p class="note">How it works: every minute the page reads live scores and lineups from Sleeper, Sleeper's player projections and the NFL game clocks. Each starter's final score is his live points plus his projection times the share of his game still to play. Win chances use Sleeper's own formula: each team's spread is (projected final − points so far) ÷ √(1 + 10 × (1 − points so far ÷ projected final)), about 30% of its projection before kickoff. Playoff chances come from 40,000 simulated finishes: top 8 by record make it, ties broken by points for. The chart's history is recorded once a minute while games are on; times are Central.</p>
 </div>
 
 <script src="model.js"></script>
@@ -75,7 +75,7 @@ h2{font-size:26px;margin-bottom:12px}
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ET = {timeZone: "America/New_York"};
+const ET = {timeZone: "America/Chicago"};
 const fmtT = t => new Date(t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
 const fmtD = t => new Date(t).toLocaleDateString("en-US", {...ET, weekday: "short"});
 const pct = p => p >= 0.9995 ? "100%" : p <= 0.0005 ? "0%" : (p * 100).toFixed(p > 0.995 || p < 0.005 ? 1 : 0) + "%";
@@ -93,9 +93,10 @@ async function loadHistory() {
     urls.push(`https://raw.githubusercontent.com/${owner}/${repo}/main/data/history.json?t=${Date.now()}`);
   }
   urls.push("data/history.json?t=" + Date.now());
-  for (const u of urls) {
-    try { const r = await fetch(u, {cache: "no-store"}); if (r.ok) { hist = await r.json(); return; } } catch (e) {}
-  }
+  // both copies lag a few minutes behind the recorder in different ways; keep whichever is newer
+  const got = await Promise.all(urls.map(u => fetch(u, {cache: "no-store"}).then(r => r.ok ? r.json() : null).catch(() => null)));
+  const lastT = h => h && h.points && h.points.length ? h.points[h.points.length - 1].t : -1;
+  for (const h of got) if (h && lastT(h) >= lastT(hist)) hist = h;
 }
 
 function series() {
@@ -220,8 +221,8 @@ async function tick() {
     $("err").hidden = true;
     const s = lastSnap, next = s.games.filter(g => g.state === "pre").sort((a, b) => new Date(a.start) - new Date(b.start))[0];
     $("live").innerHTML = s.live ? `<span class="dot on"></span>${s.live} NFL game${s.live > 1 ? "s" : ""} live` :
-      `<span class="dot"></span>${s.done === s.total ? "All games final" : "No games live" + (next ? " · next kickoff " + fmtD(next.start) + " " + fmtT(next.start) + " ET" : "")}`;
-    $("upd").textContent = `${s.done} of ${s.total} games final · updated ${fmtT(s.t)} ET`;
+      `<span class="dot"></span>${s.done === s.total ? "All games final" : "No games live" + (next ? " · next kickoff " + fmtD(next.start) + " " + fmtT(next.start) + " CT" : "")}`;
+    $("upd").textContent = `${s.done} of ${s.total} games final · updated ${fmtT(s.t)} CT`;
   } catch (e) {
     $("err").textContent = "Couldn't reach Sleeper just now. Retrying in a minute.";
     $("err").hidden = false;
