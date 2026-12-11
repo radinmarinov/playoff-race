@@ -122,6 +122,12 @@ function logo(k) {
 }
 const avatar = k => logo(k) ? `<img class="av" src="${esc(logo(k))}" alt="" loading="lazy">` : "";
 
+// the chart shows game time only: points taken while a game was live, the last point before
+// each window (the pre-game state), and the newest point. Between-window checks are left out.
+function chartPoints(all) {
+  return all.filter((p, i) => p.live > 0 || i === all.length - 1 || (all[i + 1] && all[i + 1].live > 0));
+}
+
 // collapse the long gaps between game windows
 function segments(pts) {
   const segs = [];
@@ -134,7 +140,7 @@ function segments(pts) {
 
 function draw() {
   const svg = $("chart"), W = svg.clientWidth, H = svg.clientHeight;
-  const pts = series(), N = names(), css = getComputedStyle(document.documentElement);
+  const pts = chartPoints(series()), N = names(), css = getComputedStyle(document.documentElement);
   const ids = bubbleIds(pts), col = {};
   const narrow = W < 520;
   ids.forEach((k, i) => col[k] = css.getPropertyValue(COLORS[i % COLORS.length]).trim());
