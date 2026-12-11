@@ -1,5 +1,5 @@
 // Appends one snapshot to data/history.json.
-// Exit code 0: keep recording. Exit code 3: no game live and none starting within 45 minutes.
+// Exit codes: 0 = game live or starting within 45 minutes, 3 = between windows, 4 = all games final.
 const fs = require("fs");
 const path = require("path");
 if (typeof fetch === "undefined") {
@@ -33,5 +33,8 @@ const FILE = path.join(__dirname, "data", "history.json");
   fs.writeFileSync(FILE, JSON.stringify(h));
   const soon = s.games.some(g => g.state === "pre" && new Date(g.start) - Date.now() < 45 * 60000);
   console.log(new Date(s.t).toISOString(), "live", s.live, "done", s.done + "/" + s.total, "points", h.points.length);
-  process.exit(s.live > 0 || soon ? 0 : 3);
+  // 0: game live or about to start (record every minute)
+  // 3: between game windows (check every 15 minutes)
+  // 4: every week-14 game is final (stop for good)
+  process.exit(s.live > 0 || soon ? 0 : s.done === s.total && s.total > 0 ? 4 : 3);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1,7 +1,9 @@
 name: Record live odds
 
-# Runs during the week 14 NFL windows (times are UTC) and records a snapshot every minute.
-# Each run stops itself when no game is live and none starts within 45 minutes.
+# One start covers the whole week: each run records every minute while a game is live
+# (every 15 minutes between game windows), stops for good once every week 14 game is final,
+# and starts its own replacement before GitHub's 6-hour job limit.
+# The schedule below is only a backup in case the chain is ever broken (times are UTC).
 on:
   schedule:
     - cron: "7,23,41,53 0-4 11 12 *"    # Thursday night game (Thu evening ET)
@@ -12,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: recorder
@@ -20,35 +23,44 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Record every minute
+      - name: Record
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set +e
           git config user.name "odds-recorder"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          push() {
+            git add data/history.json
+            if git commit -q -m "odds $(date -u +%H:%M)"; then
+              git pull -q --rebase && git push -q
+            fi
+          }
           end=$(( $(date +%s) + 340 * 60 ))
           i=0
+          code=0
           while [ "$(date +%s)" -lt "$end" ]; do
             start=$(date +%s)
             node record.js
             code=$?
             i=$((i + 1))
-            if [ "$code" -eq 3 ] || [ $((i % 3)) -eq 0 ]; then
-              git add data/history.json
-              if git commit -q -m "odds $(date -u +%H:%M)"; then
-                git pull -q --rebase && git push -q
-              fi
-            fi
-            [ "$code" -eq 3 ] && break
+            if [ "$code" -ne 0 ] || [ $((i % 3)) -eq 0 ]; then push; fi
+            [ "$code" -eq 4 ] && break
+            wait=60
+            [ "$code" -eq 3 ] && wait=900
             took=$(( $(date +%s) - start ))
-            [ "$took" -lt 60 ] && sleep $(( 60 - took ))
+            [ "$took" -lt "$wait" ] && sleep $(( wait - took ))
           done
-          git add data/history.json
-          git commit -q -m "odds final $(date -u +%H:%M)" && git pull -q --rebase && git push -q
+          push
+          if [ "$code" -ne 4 ]; then
+            echo "Games remain this week; starting the next run."
+            gh workflow run record.yml --ref main --repo "$GITHUB_REPOSITORY"
+          fi
           exit 0
