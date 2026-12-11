@@ -4,10 +4,10 @@ name: Record live odds
 # Each run stops itself when no game is live and none starts within 45 minutes.
 on:
   schedule:
-    - cron: "*/20 0-4 11 12 *"    # Thursday night game (Thu evening ET)
-    - cron: "*/20 17-23 13 12 *"  # Sunday afternoon
-    - cron: "*/20 0-4 14 12 *"    # Sunday night game
-    - cron: "*/20 0-4 15 12 *"    # Monday night game
+    - cron: "7,23,41,53 0-4 11 12 *"    # Thursday night game (Thu evening ET)
+    - cron: "7,23,41,53 17-23 13 12 *"  # Sunday afternoon
+    - cron: "7,23,41,53 0-4 14 12 *"    # Sunday night game
+    - cron: "7,23,41,53 0-4 15 12 *"    # Monday night game
   workflow_dispatch:
 
 permissions:
